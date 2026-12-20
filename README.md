@@ -1,70 +1,60 @@
-# Getting Started with Create React App
+# PumpkinMC: Free Server Dashboard
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+Customer portal for pumpkinmc.org. Customers sign up, claim **one free 1 GB Minecraft server**, and manage it (start, stop, restart, live RAM/CPU/disk). The server is created automatically on your Pterodactyl panel.
 
-## Available Scripts
+```
+React (src/)  ──/api──▶  Express (server/)  ──API keys──▶  Pterodactyl panel
+```
 
-In the project directory, you can run:
+The Pterodactyl keys are admin-level, so they stay on the backend and never reach the browser.
 
-### `npm start`
+## Run locally
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+```bash
+npm install
+npm run dev        # API on :4000 + React on :3000 (proxied). Plain `npm start` runs only the production server.
+```
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+Without `server/.env` it runs in **demo mode** with simulated servers, so you can try the whole flow before you connect a panel.
 
-### `npm test`
+## Connect your Pterodactyl panel
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+1. `cp server/.env.example server/.env`
+2. In the panel:
+   - **Admin → Application API**: create a key with *Read & Write* on Users, Servers, Nests, Locations and Allocations → `PTERO_APP_KEY`.
+   - **Account → API Credentials** on a *root admin* account: create a client key → `PTERO_CLIENT_KEY` (used for live stats and power buttons).
+   - **Admin → Nests**: note the nest and egg IDs for the server type (e.g. Paper) → `PTERO_NEST_ID`, `PTERO_EGG_ID`.
+   - **Admin → Locations**: the location of the node(s) for free servers → `PTERO_LOCATION_ID`. That node needs free allocations (ports).
+3. Set `PTERO_URL`, plus a long random `JWT_SECRET`.
+4. Optional: `FREE_DISK_MB`, `FREE_CPU_PERCENT`, `FREE_BACKUPS`, `MAX_FREE_SERVERS` (cap total free servers).
 
-### `npm run build`
+## What happens on signup and claim
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+- **Sign up**: creates a dashboard account *and* a matching Pterodactyl user with the same email and password, so customers can also use the full panel (console, files, SFTP).
+- **Claim**: creates a server with 1024 MB RAM, 0 swap, and the egg's default startup/variables, deployed to your location. One per account.
+- **Delete**: removes the server from the panel and frees the slot.
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+## Deploying
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+Deploy as a **Node.js app**, not a static site. The backend has to run, or sign-up returns 404.
 
-### `npm run eject`
+| Setting | Value |
+|---|---|
+| Build command | `npm install && npm run build` |
+| Start command | `npm start` (runs `node server/index.js`, which serves the API **and** the built site) |
+| Port | whatever the host gives in `PORT` |
+| Environment variables | `NODE_ENV=production`, `JWT_SECRET`, `PTERO_URL`, `PTERO_APP_KEY`, `PTERO_CLIENT_KEY`, `PTERO_NEST_ID`, `PTERO_EGG_ID`, `PTERO_LOCATION_ID` (see `server/.env.example`) |
 
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
+In production the server refuses to start without the Pterodactyl keys, so customers can never claim simulated servers. Accounts are stored in `server/data/db.json`: put that folder on a persistent volume, or a redeploy wipes every account.
 
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+## Layout
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
-
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
-
-## Learn More
-
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
-
-To learn React, check out the [React documentation](https://reactjs.org/).
-
-### Code Splitting
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
-
-### Analyzing the Bundle Size
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
-
-### Making a Progressive Web App
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
-
-### Advanced Configuration
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
-
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+| Path | What |
+|---|---|
+| `server/index.js` | API routes, auth, free-plan config |
+| `server/pterodactyl.js` | Pterodactyl Application + Client API calls |
+| `server/mock.js` | Simulated panel for demo mode |
+| `server/db.js` | JSON-file user store |
+| `src/pages/` | Login, Dashboard |
+| `src/components/` | Header, ServerCard |
+| `src/services/api.js` | Frontend API client |
