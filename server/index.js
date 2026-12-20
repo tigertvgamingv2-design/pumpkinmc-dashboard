@@ -23,7 +23,7 @@ const ptero = realPtero.isConfigured ? realPtero : require('./mock');
 // Dev: 4000 (React dev server proxies to it). Production: 3000, the usual default for container hosts.
 const PORT = Number(process.env.PORT) || (process.env.NODE_ENV === 'production' ? 3000 : 4000);
 const PUBLIC_PANEL_URL = process.env.PUBLIC_PANEL_URL || realPtero.PANEL_URL || '';
-const MAX_FREE_SERVERS = Number(process.env.MAX_FREE_SERVERS) || 0; // 0 = unlimited
+const ADMIN_EMAILS = (process.env.ADMIN_EMAILS || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
 
 let JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) {
@@ -35,19 +35,39 @@ if (!JWT_SECRET) {
   console.warn('[warn] JWT_SECRET not set: using a random one (sessions reset on restart).');
 }
 
-// The free plan. Egg/nest/location IDs come from your panel (Admin → Nests / Locations).
-const FREE_PLAN = {
-  name: 'Free',
-  memory: 1024, // MB
-  disk: Number(process.env.FREE_DISK_MB) || 5120,
-  cpu: Number(process.env.FREE_CPU_PERCENT) || 100,
-  databases: 0,
-  backups: Number(process.env.FREE_BACKUPS) || 1,
-  nestId: Number(process.env.PTERO_NEST_ID) || 1,
-  eggId: Number(process.env.PTERO_EGG_ID) || 3,
-  locationId: Number(process.env.PTERO_LOCATION_ID) || 1,
-  dockerImage: process.env.PTERO_DOCKER_IMAGE || undefined,
+// The free plan. .env values are the defaults; admins can override them live (stored in db).
+const env = (k, d) => (process.env[k] === undefined || process.env[k] === '' ? d : Number(process.env[k]));
+const DEFAULTS = {
+  memory: env('FREE_MEMORY_MB', 1024),
+  swap: env('FREE_SWAP_MB', 0),
+  disk: env('FREE_DISK_MB', 5120),
+  cpu: env('FREE_CPU_PERCENT', 100),
+  io: env('FREE_IO', 500),
+  backups: env('FREE_BACKUPS', 1),
+  databases: env('FREE_DATABASES', 0),
+  allocations: env('FREE_ALLOCATIONS', 1),
+  maxServers: env('MAX_FREE_SERVERS', 0), // 0 = unlimited
+  nestId: env('PTERO_NEST_ID', 1),
+  eggId: env('PTERO_EGG_ID', 3),
+  locationId: env('PTERO_LOCATION_ID', 1),
+  dockerImage: process.env.PTERO_DOCKER_IMAGE || '',
+  signupsOpen: true,
+  claimsOpen: true,
 };
+// [min, max] for each resource limit. cpu 0 = unlimited, swap -1 = unlimited.
+const LIMIT_RANGES = {
+  memory: [128, 1048576],
+  swap: [-1, 1048576],
+  disk: [256, 104857600],
+  cpu: [0, 10000],
+  io: [10, 1000],
+  backups: [0, 1000],
+  databases: [0, 1000],
+  allocations: [1, 100],
+};
+const getPlan = () => ({ ...DEFAULTS, ...db.getSettings() });
+
+const isAdmin = (u) => ADMIN_EMAILS.includes(u.email) || u.role === 'admin';
 
 const app = express();
 app.use(express.json({ limit: '16kb' }));
@@ -65,7 +85,10 @@ function sign(user) {
 }
 
 function publicUser(u) {
-  return { id: u.id, email: u.email, username: u.username, createdAt: u.createdAt, hasServer: Boolean(u.server) };
+  return {
+    id: u.id, email: u.email, username: u.username, createdAt: u.createdAt,
+    hasServer: Boolean(u.server), isAdmin: isAdmin(u),
+  };
 }
 
 function auth(req, _res, next) {
@@ -74,10 +97,11 @@ function auth(req, _res, next) {
     const { sub } = jwt.verify(token, JWT_SECRET);
     req.user = db.findUserById(sub);
     if (!req.user) throw new Error();
-    next();
   } catch {
-    next(httpError(401, 'Please log in again.'));
+    return next(httpError(401, 'Please log in again.'));
   }
+  if (req.user.banned) return next(httpError(403, 'This account has been suspended.'));
+  next();
 }
 
 // Naive per-IP limiter for auth endpoints (10 attempts / 15 min).
@@ -94,12 +118,34 @@ function rateLimit(req, _res, next) {
 
 // ---- routes ----------------------------------------------------------------
 
+// Creates the free server for a user. Used by self-claim and by admins.
+async function createServerFor(user, rawName) {
+  const name = String(rawName || '').trim().slice(0, 40) || `${user.username}'s server`;
+  // Reserve the slot before the slow API call so double-clicks can't create two servers.
+  db.updateUser(user.id, { server: { pending: true } });
+  try {
+    const plan = getPlan();
+    const s = await ptero.createServer({
+      name, pteroUserId: user.pteroUserId, plan: { ...plan, dockerImage: plan.dockerImage || undefined },
+    });
+    db.updateUser(user.id, {
+      server: { id: s.id, identifier: s.identifier, uuid: s.uuid, name: s.name, createdAt: new Date().toISOString() },
+    });
+  } catch (err) {
+    db.updateUser(user.id, { server: null });
+    throw err;
+  }
+}
+
 app.get('/api/config', (_req, res) => {
+  const plan = getPlan();
   res.json({
     panelUrl: PUBLIC_PANEL_URL,
     mock: !realPtero.isConfigured,
-    plan: { name: FREE_PLAN.name, memory: FREE_PLAN.memory, disk: FREE_PLAN.disk, cpu: FREE_PLAN.cpu, backups: FREE_PLAN.backups },
-    slotsLeft: MAX_FREE_SERVERS ? Math.max(0, MAX_FREE_SERVERS - db.countServers()) : null,
+    plan: { name: 'Free', memory: plan.memory, disk: plan.disk, cpu: plan.cpu, backups: plan.backups, databases: plan.databases },
+    signupsOpen: plan.signupsOpen,
+    claimsOpen: plan.claimsOpen,
+    slotsLeft: plan.maxServers ? Math.max(0, plan.maxServers - db.countServers()) : null,
   });
 });
 
@@ -113,6 +159,7 @@ app.post('/api/register', rateLimit, wrap(async (req, res) => {
     throw httpError(400, 'Username must be 3–24 characters: letters, numbers, dot, dash or underscore.');
   }
   if (password.length < 8) throw httpError(400, 'Password must be at least 8 characters.');
+  if (!getPlan().signupsOpen) throw httpError(403, 'Sign-ups are closed right now. Check back soon!');
   if (db.findUserByEmail(email)) throw httpError(409, 'An account with that email already exists.');
   if (db.findUserByUsername(username)) throw httpError(409, 'That username is taken.');
 
@@ -137,6 +184,7 @@ app.post('/api/login', rateLimit, wrap(async (req, res) => {
   const user = db.findUserByEmail(email);
   const ok = user && (await bcrypt.compare(String(req.body.password || ''), user.passwordHash));
   if (!ok) throw httpError(401, 'Wrong email or password.');
+  if (user.banned) throw httpError(403, 'This account has been suspended.');
   res.json({ token: sign(user), user: publicUser(user) });
 }));
 
@@ -144,24 +192,13 @@ app.get('/api/me', auth, (req, res) => res.json({ user: publicUser(req.user) }))
 
 app.post('/api/server', auth, wrap(async (req, res) => {
   if (req.user.server) throw httpError(409, 'You already have a free server.');
-  if (MAX_FREE_SERVERS && db.countServers() >= MAX_FREE_SERVERS) {
+  const plan = getPlan();
+  if (!plan.claimsOpen) throw httpError(503, 'New free servers are paused right now. Check back soon!');
+  if (plan.maxServers && db.countServers() >= plan.maxServers) {
     throw httpError(503, 'All free servers are taken right now. Check back soon!');
   }
-  const raw = String(req.body.name || '').trim();
-  const name = raw.slice(0, 40) || `${req.user.username}'s server`;
-
-  // Reserve the slot before the slow API call so double-clicks can't create two servers.
-  db.updateUser(req.user.id, { server: { pending: true } });
-  try {
-    const s = await ptero.createServer({ name, pteroUserId: req.user.pteroUserId, plan: FREE_PLAN });
-    db.updateUser(req.user.id, {
-      server: { id: s.id, identifier: s.identifier, uuid: s.uuid, name: s.name, createdAt: new Date().toISOString() },
-    });
-    res.status(201).json({ ok: true });
-  } catch (err) {
-    db.updateUser(req.user.id, { server: null });
-    throw err;
-  }
+  await createServerFor(req.user, req.body.name);
+  res.status(201).json({ ok: true });
 }));
 
 app.get('/api/server', auth, wrap(async (req, res) => {
@@ -210,6 +247,10 @@ app.delete('/api/server', auth, wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
+app.use('/api/admin', require('./admin')({
+  db, ptero, getPlan, DEFAULTS, LIMIT_RANGES, isAdmin, httpError, wrap, auth, createServerFor,
+}));
+
 // Serve the built React app in production.
 const buildDir = path.join(__dirname, '..', 'build');
 if (fs.existsSync(buildDir)) {
@@ -224,6 +265,7 @@ app.use((err, _req, res, _next) => {
 });
 
 app.listen(PORT, () => {
+  if (!ADMIN_EMAILS.length) console.warn('[warn] ADMIN_EMAILS is empty: nobody can open the admin panel.');
   console.log(`PumpkinMC API on http://localhost:${PORT}`);
   console.log(realPtero.isConfigured
     ? `Connected to panel ${realPtero.PANEL_URL}`

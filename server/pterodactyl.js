@@ -80,15 +80,15 @@ async function createServer({ name, pteroUserId, plan }) {
     environment,
     limits: {
       memory: plan.memory,
-      swap: 0,
+      swap: plan.swap ?? 0,
       disk: plan.disk,
-      io: 500,
+      io: plan.io ?? 500,
       cpu: plan.cpu,
     },
     feature_limits: {
       databases: plan.databases,
       backups: plan.backups,
-      allocations: 1,
+      allocations: plan.allocations ?? 1,
     },
     deploy: {
       locations: [plan.locationId],
@@ -136,6 +136,94 @@ async function deleteServer(serverId) {
   await app('DELETE', `/servers/${serverId}`);
 }
 
+// ---- admin helpers ---------------------------------------------------------
+
+async function listAll(path) {
+  const out = [];
+  for (let page = 1; ; page++) {
+    const sep = path.includes('?') ? '&' : '?';
+    const data = await app('GET', `${path}${sep}per_page=100&page=${page}`);
+    out.push(...data.data.map((d) => d.attributes));
+    const p = data.meta?.pagination;
+    if (!p || p.current_page >= p.total_pages) return out;
+  }
+}
+
+async function listServers() {
+  return (await listAll('/servers')).map((s) => ({
+    id: s.id,
+    identifier: s.identifier,
+    name: s.name,
+    status: s.status,
+    suspended: s.suspended,
+    user: s.user,
+    node: s.node,
+    limits: s.limits,
+    featureLimits: s.feature_limits,
+  }));
+}
+
+// limits: any of memory, swap, disk, io, cpu, databases, backups, allocations
+async function updateBuild(serverId, limits) {
+  const { attributes: s } = await app('GET', `/servers/${serverId}`);
+  const pick = (k, from) => (limits[k] ?? from[k]);
+  await app('PATCH', `/servers/${serverId}/build`, {
+    allocation: s.allocation,
+    memory: pick('memory', s.limits),
+    swap: pick('swap', s.limits),
+    disk: pick('disk', s.limits),
+    io: pick('io', s.limits),
+    cpu: pick('cpu', s.limits),
+    threads: s.limits.threads,
+    feature_limits: {
+      databases: pick('databases', s.feature_limits),
+      backups: pick('backups', s.feature_limits),
+      allocations: pick('allocations', s.feature_limits),
+    },
+  });
+}
+
+const suspend = (serverId) => app('POST', `/servers/${serverId}/suspend`);
+const unsuspend = (serverId) => app('POST', `/servers/${serverId}/unsuspend`);
+const deleteUser = (pteroUserId) => app('DELETE', `/users/${pteroUserId}`);
+
+async function listNodes() {
+  const nodes = await listAll('/nodes');
+  return Promise.all(nodes.map(async (n) => {
+    let allocated = n.allocated_resources;
+    if (!allocated) {
+      try { allocated = (await app('GET', `/nodes/${n.id}`)).attributes.allocated_resources; } catch { /* older panel */ }
+    }
+    return {
+      id: n.id,
+      name: n.name,
+      locationId: n.location_id,
+      maintenance: n.maintenance_mode,
+      memory: n.memory,
+      memoryOverallocate: n.memory_overallocate,
+      disk: n.disk,
+      diskOverallocate: n.disk_overallocate,
+      allocatedMemory: allocated?.memory ?? null,
+      allocatedDisk: allocated?.disk ?? null,
+    };
+  }));
+}
+
+async function listEggs() {
+  const nests = await listAll('/nests');
+  const out = [];
+  for (const nest of nests) {
+    for (const e of await listAll(`/nests/${nest.id}/eggs`)) {
+      out.push({ id: e.id, nestId: nest.id, name: e.name, nestName: nest.name });
+    }
+  }
+  return out;
+}
+
+async function listLocations() {
+  return (await listAll('/locations')).map((l) => ({ id: l.id, name: l.short, description: l.long }));
+}
+
 module.exports = {
   PANEL_URL,
   isConfigured,
@@ -147,4 +235,12 @@ module.exports = {
   getResources,
   power,
   deleteServer,
+  listServers,
+  updateBuild,
+  suspend,
+  unsuspend,
+  deleteUser,
+  listNodes,
+  listEggs,
+  listLocations,
 };

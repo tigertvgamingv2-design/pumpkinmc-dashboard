@@ -1,7 +1,7 @@
 import React from 'react';
 import './Header.css';
 
-function Header({ user, panelUrl, onLogout }) {
+function Header({ user, panelUrl, onLogout, active = 'server' }) {
   return (
     <header className="dashboard-header">
       <div className="container header-container">
@@ -14,7 +14,10 @@ function Header({ user, panelUrl, onLogout }) {
 
         <nav className="header-nav">
           <ul className="nav-links">
-            <li><a href="#server">My server</a></li>
+            <li><a href="#/" className={active === 'server' ? 'active' : ''}>My server</a></li>
+            {user.isAdmin && (
+              <li><a href="#admin" className={active === 'admin' ? 'active' : ''}>Admin</a></li>
+            )}
             {panelUrl && (
               <li><a href={panelUrl} target="_blank" rel="noopener noreferrer">Game panel ↗</a></li>
             )}

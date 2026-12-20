@@ -36,4 +36,20 @@ export const api = {
   claimServer: (name) => request('POST', '/server', { name }),
   power: (signal) => request('POST', '/server/power', { signal }),
   deleteServer: () => request('DELETE', '/server'),
+
+  admin: {
+    overview: () => request('GET', '/admin/overview'),
+    settings: () => request('GET', '/admin/settings'),
+    saveSettings: (patch) => request('PUT', '/admin/settings', patch),
+    resetSettings: () => request('DELETE', '/admin/settings'),
+    applyPlan: (includeCustom) => request('POST', '/admin/apply-plan', { includeCustom }),
+    users: () => request('GET', '/admin/users'),
+    updateUser: (id, patch) => request('PATCH', `/admin/users/${id}`, patch),
+    setLimits: (id, limits) => request('PUT', `/admin/users/${id}/limits`, limits),
+    resetLimits: (id) => request('PUT', `/admin/users/${id}/limits`, { reset: true }),
+    suspend: (id, suspended) => request('POST', `/admin/users/${id}/suspend`, { suspended }),
+    giveServer: (id) => request('POST', `/admin/users/${id}/server`, {}),
+    deleteServer: (id) => request('DELETE', `/admin/users/${id}/server`),
+    deleteUser: (id) => request('DELETE', `/admin/users/${id}`),
+  },
 };

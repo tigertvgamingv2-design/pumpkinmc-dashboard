@@ -71,6 +71,8 @@ function Dashboard({ user, onLogout }) {
   const plan = config?.plan;
   const server = data?.server;
   const soldOut = config?.slotsLeft === 0;
+  const paused = config && !config.claimsOpen;
+  const unavailable = soldOut || paused;
 
   return (
     <div className="dashboard-container">
@@ -121,13 +123,15 @@ function Dashboard({ user, onLogout }) {
               ) : (
                 <div className="empty-state">
                   <div className="empty-icon">🎮</div>
-                  <h3>{soldOut ? 'Free servers are full' : 'Claim your free server'}</h3>
+                  <h3>{paused ? 'Free servers are paused' : soldOut ? 'Free servers are full' : 'Claim your free server'}</h3>
                   <p>
-                    {soldOut
-                      ? 'All free slots are in use right now. Check back soon!'
+                    {unavailable
+                      ? paused
+                        ? 'New free servers are paused right now. Check back soon!'
+                        : 'All free slots are in use right now. Check back soon!'
                       : 'One free server per account. You can rename it later in the panel.'}
                   </p>
-                  {!soldOut && (
+                  {!unavailable && (
                     <form className="claim-form" onSubmit={claim}>
                       <input
                         value={serverName}
@@ -153,6 +157,7 @@ function Dashboard({ user, onLogout }) {
                   <li><strong>Disk:</strong> {plan ? `${(plan.disk / 1024).toFixed(0)} GB` : '—'}</li>
                   <li><strong>CPU:</strong> {plan ? `${plan.cpu}%` : '—'}</li>
                   <li><strong>Backups:</strong> {plan ? plan.backups : '—'}</li>
+                  {plan?.databases > 0 && <li><strong>Databases:</strong> {plan.databases}</li>}
                   <li><strong>Price:</strong> Free</li>
                 </ul>
               </div>

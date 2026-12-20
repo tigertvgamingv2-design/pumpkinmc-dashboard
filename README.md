@@ -34,6 +34,16 @@ Without `server/.env` it runs in **demo mode** with simulated servers, so you ca
 - **Claim**: creates a server with 1024 MB RAM, 0 swap, and the egg's default startup/variables, deployed to your location. One per account.
 - **Delete**: removes the server from the panel and frees the slot.
 
+## Admin panel
+
+Set `ADMIN_EMAILS` to the email(s) you signed up with, restart, then use **Admin** in the header (or go to `/#admin`).
+
+- **Overview**: users, servers, RAM/storage given out, node capacity, switches to close sign-ups or claims.
+- **Users**: search, give a user custom resources, suspend, ban (also suspends their server), make admin, give/delete a server, delete a user (server + panel account + dashboard account).
+- **Free plan**: RAM, storage, CPU, swap, backups, databases, ports, egg, location, server cap. Saved live, no restart. "Apply plan to existing servers" pushes it to servers already claimed.
+
+The `.env` values are the defaults; anything changed in the admin panel is stored in `server/data/db.json` and wins.
+
 ## Deploying
 
 Deploy as a **Node.js app**, not a static site. The backend has to run, or sign-up returns 404.

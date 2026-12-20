@@ -148,7 +148,8 @@
   }
 
   .header-nav {
-    display: none;
+    order: 3;
+    flex-basis: 100%;
   }
 
   .logo-text {
@@ -169,4 +170,8 @@
     padding: 8px 12px;
     font-size: 0.85rem;
   }
+}
+
+.nav-links a.active {
+  color: var(--primary-orange);
 }
