@@ -1,4 +1,8 @@
-require('dotenv').config({ path: require('path').join(__dirname, '.env') });
+// Host environment variables win, then server/.env, then the project-root .env.
+require('dotenv').config({
+  path: [require('path').join(__dirname, '.env'), require('path').join(__dirname, '..', '.env')],
+  quiet: true,
+});
 
 const crypto = require('crypto');
 const path = require('path');
