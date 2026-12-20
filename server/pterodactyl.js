@@ -136,6 +136,18 @@ async function deleteServer(serverId) {
   await app('DELETE', `/servers/${serverId}`);
 }
 
+// Who owns this client API key? Returns the panel account, or null if the key is invalid.
+// The key is used for this one request only and never stored.
+async function getAccountForKey(key) {
+  const res = await fetch(`${PANEL_URL}/api/client/account`, {
+    headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' },
+  });
+  if (res.status === 401 || res.status === 403) return null;
+  if (!res.ok) throw new PteroError(`Pterodactyl account lookup failed (${res.status})`, res.status);
+  const a = (await res.json()).attributes;
+  return { id: a.id, email: a.email, username: a.username, admin: Boolean(a.admin) };
+}
+
 // ---- admin helpers ---------------------------------------------------------
 
 async function listAll(path) {
@@ -235,6 +247,7 @@ module.exports = {
   getResources,
   power,
   deleteServer,
+  getAccountForKey,
   listServers,
   updateBuild,
   suspend,

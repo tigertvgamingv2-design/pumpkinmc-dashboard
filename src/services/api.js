@@ -31,6 +31,7 @@ export const api = {
   config: () => request('GET', '/config'),
   me: () => request('GET', '/me'),
   login: (email, password) => request('POST', '/login', { email, password }),
+  loginWithKey: (apiKey) => request("POST", "/login/key", { apiKey }),
   register: (email, username, password) => request('POST', '/register', { email, username, password }),
   getServer: () => request('GET', '/server'),
   claimServer: (name) => request('POST', '/server', { name }),

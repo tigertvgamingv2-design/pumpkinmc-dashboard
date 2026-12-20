@@ -67,7 +67,8 @@ const LIMIT_RANGES = {
 };
 const getPlan = () => ({ ...DEFAULTS, ...db.getSettings() });
 
-const isAdmin = (u) => ADMIN_EMAILS.includes(u.email) || u.role === 'admin';
+// Admins: listed in ADMIN_EMAILS, promoted in the admin panel, or root admins on the game panel.
+const isAdmin = (u) => ADMIN_EMAILS.includes(u.email) || u.role === 'admin' || Boolean(u.panelAdmin);
 
 const app = express();
 app.use(express.json({ limit: '16kb' }));
@@ -164,7 +165,9 @@ app.post('/api/register', rateLimit, wrap(async (req, res) => {
   if (db.findUserByUsername(username)) throw httpError(409, 'That username is taken.');
 
   // Mirror the account on the panel so customers can also use the full Pterodactyl UI/SFTP.
-  if (await ptero.findUserByEmail(email)) throw httpError(409, 'An account with that email already exists on the panel.');
+  if (await ptero.findUserByEmail(email)) {
+    throw httpError(409, 'That email already has a game panel account. Use “Log in with API key” instead.');
+  }
   const pteroUser = await ptero.createUser({ email, username, password });
 
   const user = db.insertUser({
@@ -182,8 +185,49 @@ app.post('/api/register', rateLimit, wrap(async (req, res) => {
 app.post('/api/login', rateLimit, wrap(async (req, res) => {
   const email = String(req.body.email || '').trim().toLowerCase();
   const user = db.findUserByEmail(email);
-  const ok = user && (await bcrypt.compare(String(req.body.password || ''), user.passwordHash));
-  if (!ok) throw httpError(401, 'Wrong email or password.');
+  const ok = user?.passwordHash && (await bcrypt.compare(String(req.body.password || ''), user.passwordHash));
+  if (!ok) {
+    if (user && !user.passwordHash) throw httpError(401, 'This account logs in with a game panel API key.');
+    throw httpError(401, 'Wrong email or password.');
+  }
+  if (user.banned) throw httpError(403, 'This account has been suspended.');
+  res.json({ token: sign(user), user: publicUser(user) });
+}));
+
+// Log in with an existing game panel account by proving it with one of its client API keys.
+app.post('/api/login/key', rateLimit, wrap(async (req, res) => {
+  const key = String(req.body.apiKey || '').trim();
+  if (key.startsWith('ptla_')) {
+    throw httpError(400, 'That’s an Application (admin) key. Use a client key from Account → API Credentials.');
+  }
+  if (!/^ptlc_[A-Za-z0-9]{20,}$/.test(key)) {
+    throw httpError(400, 'Paste a client API key: it starts with ptlc_ (Account → API Credentials on the game panel).');
+  }
+  const account = await ptero.getAccountForKey(key);
+  if (!account) throw httpError(401, 'That API key wasn’t accepted by the game panel.');
+
+  const email = account.email.toLowerCase();
+  let user = db.findUserByEmail(email);
+  if (user && user.pteroUserId !== account.id) {
+    throw httpError(409, 'That email is linked to a different panel account. Contact support.');
+  }
+  if (!user) {
+    if (!getPlan().signupsOpen) throw httpError(403, 'Sign-ups are closed right now. Check back soon!');
+    let username = account.username;
+    if (db.findUserByUsername(username)) username = `${username}-${account.id}`;
+    user = db.insertUser({
+      id: crypto.randomUUID(),
+      email,
+      username,
+      passwordHash: null, // panel-linked: logs in with an API key
+      pteroUserId: account.id,
+      panelAdmin: account.admin,
+      createdAt: new Date().toISOString(),
+      server: null,
+    });
+  } else {
+    user = db.updateUser(user.id, { panelAdmin: account.admin });
+  }
   if (user.banned) throw httpError(403, 'This account has been suspended.');
   res.json({ token: sign(user), user: publicUser(user) });
 }));

@@ -76,6 +76,15 @@ module.exports = {
     servers.delete(serverId);
   },
 
+  // Demo: any key starting "ptlc_demo" belongs to a fake panel user; "ptlc_demoadmin" is a root admin.
+  async getAccountForKey(key) {
+    if (!key.startsWith('ptlc_demo')) return null;
+    const admin = key.startsWith('ptlc_demoadmin');
+    return admin
+      ? { id: 9001, email: 'paneladmin@example.test', username: 'paneladmin', admin: true }
+      : { id: 9002, email: 'paneluser@example.test', username: 'paneluser', admin: false };
+  },
+
   // ---- admin ----
   async listServers() {
     return [...servers.values()].map((s) => ({

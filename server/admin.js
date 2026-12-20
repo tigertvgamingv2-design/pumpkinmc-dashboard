@@ -54,7 +54,8 @@ module.exports = function adminRouter(ctx) {
       banned: Boolean(u.banned),
       role: u.role || 'user',
       isAdmin: isAdmin(u),
-      envAdmin: isAdmin({ email: u.email }),
+      envAdmin: isAdmin({ email: u.email, panelAdmin: u.panelAdmin }), // can't be changed here
+      linked: !u.passwordHash, // existing panel account, logs in with an API key
       server: s && !s.pending ? {
         id: s.id,
         identifier: s.identifier,
@@ -222,12 +223,13 @@ module.exports = function adminRouter(ctx) {
     res.json({ ok: true });
   }));
 
-  // Deletes the server, the panel account and the dashboard account.
+  // Deletes the free server and the dashboard account. The panel account is deleted too, but only if the
+  // dashboard created it: accounts linked by API key existed before and may own other servers.
   r.delete('/users/:id', wrap(async (req, res) => {
     const u = findTarget(req);
     if (u.id === req.user.id) throw httpError(400, 'You can’t delete your own account here.');
     if (u.server && !u.server.pending) await ignore404(ptero.deleteServer(u.server.id));
-    if (u.pteroUserId) await ignore404(ptero.deleteUser(u.pteroUserId));
+    if (u.pteroUserId && u.passwordHash) await ignore404(ptero.deleteUser(u.pteroUserId));
     db.deleteUser(u.id);
     res.json({ ok: true });
   }));

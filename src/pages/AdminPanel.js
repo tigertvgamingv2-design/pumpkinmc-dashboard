@@ -253,6 +253,7 @@ function Users({ me, notify }) {
                     {u.username}
                     {u.isAdmin && <span className="badge badge-admin">Admin</span>}
                     {u.banned && <span className="badge badge-error">Banned</span>}
+                    {u.linked && <span className="badge badge-muted" title="Existing game panel account, logs in with an API key">Panel</span>}
                     {isMe && <span className="muted small"> (you)</span>}
                   </div>
                   <div className="muted small">{u.email} · joined {new Date(u.createdAt).toLocaleDateString()}</div>
@@ -315,7 +316,9 @@ function Users({ me, notify }) {
                 {!isMe && (
                   <button className="btn btn-danger small" disabled={busy === u.id}
                     onClick={() => act(u, () => api.admin.deleteUser(u.id), `Deleted ${u.username}.`,
-                      `Delete ${u.username} completely? This removes their server, their panel account and their dashboard account. It can't be undone.`)}>
+                      u.linked
+                        ? `Remove ${u.username} from the dashboard? Their free server is deleted. Their game panel account and any other servers are kept.`
+                        : `Delete ${u.username} completely? This removes their server, their panel account and their dashboard account. It can't be undone.`)}>
                     Delete user
                   </button>
                 )}

@@ -196,3 +196,54 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* API key login */
+.key-help {
+  background: rgba(255, 140, 0, 0.07);
+  border: 1px solid rgba(255, 140, 0, 0.25);
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin-bottom: 20px;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.key-help ol {
+  margin: 8px 0 0 18px;
+}
+
+.key-help li + li {
+  margin-top: 4px;
+}
+
+.key-help a {
+  color: var(--primary-orange);
+}
+
+.login-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.login-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.login-divider::before,
+.login-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border-color);
+}
+
+.key-btn {
+  width: 100%;
+  font-size: 0.92rem;
+}
