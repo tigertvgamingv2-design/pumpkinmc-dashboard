@@ -14,6 +14,10 @@ async function request(method, path, body) {
   } catch {
     throw new Error('Can’t reach PumpkinMC right now. Check your connection.');
   }
+  if (!(res.headers.get('content-type') || '').includes('application/json')) {
+    // Got HTML (or nothing) back: the site is served as static files and the Node backend isn't running.
+    throw new Error('The PumpkinMC backend isn’t running on this site. Ask the admin to start the Node.js app.');
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const err = new Error(data.error || `Request failed (${res.status})`);
