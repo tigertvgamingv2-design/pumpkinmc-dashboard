@@ -16,7 +16,8 @@ if (process.env.NODE_ENV === 'production' && !realPtero.isConfigured) {
 }
 const ptero = realPtero.isConfigured ? realPtero : require('./mock');
 
-const PORT = Number(process.env.PORT) || 4000;
+// Dev: 4000 (React dev server proxies to it). Production: 3000, the usual default for container hosts.
+const PORT = Number(process.env.PORT) || (process.env.NODE_ENV === 'production' ? 3000 : 4000);
 const PUBLIC_PANEL_URL = process.env.PUBLIC_PANEL_URL || realPtero.PANEL_URL || '';
 const MAX_FREE_SERVERS = Number(process.env.MAX_FREE_SERVERS) || 0; // 0 = unlimited
 
