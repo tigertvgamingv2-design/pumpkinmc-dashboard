@@ -125,6 +125,13 @@ module.exports = function adminRouter(ctx) {
       Object.assign(patch, { eggId, nestId });
     }
     if (b.dockerImage !== undefined) patch.dockerImage = String(b.dockerImage).trim().slice(0, 200);
+    if (b.discordUrl !== undefined) {
+      const url = String(b.discordUrl).trim();
+      if (url && !/^https:\/\/(discord\.gg|(www\.)?discord\.com\/invite)\/[\w-]+\/?$/i.test(url)) {
+        throw httpError(400, 'Use a Discord invite link like https://discord.gg/abc123.');
+      }
+      patch.discordUrl = url;
+    }
     if (b.signupsOpen !== undefined) patch.signupsOpen = Boolean(b.signupsOpen);
     if (b.claimsOpen !== undefined) patch.claimsOpen = Boolean(b.claimsOpen);
     db.setSettings(patch);

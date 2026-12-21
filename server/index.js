@@ -53,6 +53,8 @@ const DEFAULTS = {
   dockerImage: process.env.PTERO_DOCKER_IMAGE || '',
   signupsOpen: true,
   claimsOpen: true,
+  // "Join Discord" button. Blank hides it.
+  discordUrl: process.env.DISCORD_URL ?? 'https://discord.com/invite/wT8XjrjKkf',
 };
 // [min, max] for each resource limit. cpu 0 = unlimited, swap -1 = unlimited.
 const LIMIT_RANGES = {
@@ -144,6 +146,7 @@ app.get('/api/config', (_req, res) => {
     panelUrl: PUBLIC_PANEL_URL,
     mock: !realPtero.isConfigured,
     plan: { name: 'Free', memory: plan.memory, disk: plan.disk, cpu: plan.cpu, backups: plan.backups, databases: plan.databases },
+    discordUrl: plan.discordUrl,
     signupsOpen: plan.signupsOpen,
     claimsOpen: plan.claimsOpen,
     slotsLeft: plan.maxServers ? Math.max(0, plan.maxServers - db.countServers()) : null,

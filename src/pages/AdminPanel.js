@@ -354,14 +354,16 @@ function Users({ me, notify }) {
 
 // ---------------------------------------------------------------------------
 
-function PlanSettings({ notify }) {
+function PlanSettings({ notify, onSaved }) {
   const { data, error, loading, reload } = useAsync(() => api.admin.settings(), []);
   const [busy, setBusy] = useState(false);
   const [includeCustom, setIncludeCustom] = useState(false);
   const [placement, setPlacement] = useState(null);
+  const [discordUrl, setDiscordUrl] = useState('');
 
   useEffect(() => {
     if (data) {
+      setDiscordUrl(data.settings.discordUrl || '');
       setPlacement({
         egg: `${data.settings.nestId}:${data.settings.eggId}`,
         locationId: data.settings.locationId,
@@ -376,6 +378,7 @@ function PlanSettings({ notify }) {
     try {
       const res = await fn();
       notify(typeof message === 'function' ? message(res) : message);
+      onSaved();
       await reload();
     } catch (err) {
       notify(err.message, true);
@@ -457,6 +460,23 @@ function PlanSettings({ notify }) {
       </section>
 
       <section className="admin-card">
+        <h3>Discord</h3>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            run(() => api.admin.saveSettings({ discordUrl }), 'Discord link saved.');
+          }}
+        >
+          <label className="limit-field">
+            <span>Invite link <em>(blank = hide the button)</em></span>
+            <input className="admin-input" value={discordUrl} placeholder="https://discord.gg/..."
+              onChange={(e) => setDiscordUrl(e.target.value)} />
+          </label>
+          <button className="btn btn-primary" type="submit" disabled={busy}>Save</button>
+        </form>
+      </section>
+
+      <section className="admin-card">
         <h3>Update existing servers</h3>
         <p className="muted">
           Push the current plan resources to every free server that's already been claimed.
@@ -505,10 +525,11 @@ const TABS = [
 
 function AdminPanel({ user, onLogout }) {
   const [tab, setTab] = useState('overview');
-  const [panelUrl, setPanelUrl] = useState(null);
+  const [config, setConfig] = useState(null);
   const [toast, setToast] = useState(null);
 
-  useEffect(() => { api.config().then((c) => setPanelUrl(c.panelUrl)).catch(() => {}); }, []);
+  const loadConfig = useCallback(() => { api.config().then(setConfig).catch(() => {}); }, []);
+  useEffect(() => { loadConfig(); }, [loadConfig]);
 
   const notify = useCallback((text, error = false) => {
     setToast({ text, error });
@@ -518,7 +539,7 @@ function AdminPanel({ user, onLogout }) {
 
   return (
     <div className="dashboard-container">
-      <Header user={user} panelUrl={panelUrl} onLogout={onLogout} active="admin" />
+      <Header user={user} panelUrl={config?.panelUrl} discordUrl={config?.discordUrl} onLogout={onLogout} active="admin" />
       <main className="dashboard-main">
         <div className="container">
           <div className="admin-head">
@@ -535,7 +556,7 @@ function AdminPanel({ user, onLogout }) {
 
           {tab === 'overview' && <Overview notify={notify} />}
           {tab === 'users' && <Users me={user} notify={notify} />}
-          {tab === 'plan' && <PlanSettings notify={notify} />}
+          {tab === 'plan' && <PlanSettings notify={notify} onSaved={loadConfig} />}
         </div>
       </main>
       <Toast toast={toast} />

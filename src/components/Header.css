@@ -175,3 +175,13 @@
 .nav-links a.active {
   color: var(--primary-orange);
 }
+
+@media (max-width: 480px) {
+  .header-right {
+    gap: 8px;
+  }
+
+  .header-right .user-info {
+    display: none;
+  }
+}

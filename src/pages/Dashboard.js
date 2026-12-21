@@ -76,7 +76,7 @@ function Dashboard({ user, onLogout }) {
 
   return (
     <div className="dashboard-container">
-      <Header user={user} panelUrl={config?.panelUrl} onLogout={onLogout} />
+      <Header user={user} panelUrl={config?.panelUrl} discordUrl={config?.discordUrl} onLogout={onLogout} />
 
       <main className="dashboard-main">
         <div className="container">

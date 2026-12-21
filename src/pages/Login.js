@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import './Login.css';
+import DiscordButton from '../components/DiscordButton';
 import { api } from '../services/api';
 
 // mode: 'login' | 'signup' | 'key'
@@ -12,9 +13,13 @@ function Login({ onLogin }) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const [panelUrl, setPanelUrl] = useState('');
+  const [discordUrl, setDiscordUrl] = useState('');
 
   useEffect(() => {
-    api.config().then((c) => setPanelUrl(c.panelUrl || '')).catch(() => {});
+    api.config().then((c) => {
+      setPanelUrl(c.panelUrl || '');
+      setDiscordUrl(c.discordUrl || '');
+    }).catch(() => {});
   }, []);
 
   const switchTo = (next) => {
@@ -176,6 +181,7 @@ function Login({ onLogin }) {
                 🔑 Already on the game panel? Log in with API key
               </button>
             )}
+            <DiscordButton url={discordUrl} className="full" />
           </div>
 
           <div className="features">

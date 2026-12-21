@@ -1,7 +1,8 @@
 import React from 'react';
 import './Header.css';
+import DiscordButton from './DiscordButton';
 
-function Header({ user, panelUrl, onLogout, active = 'server' }) {
+function Header({ user, panelUrl, discordUrl, onLogout, active = 'server' }) {
   return (
     <header className="dashboard-header">
       <div className="container header-container">
@@ -25,6 +26,7 @@ function Header({ user, panelUrl, onLogout, active = 'server' }) {
         </nav>
 
         <div className="header-right">
+          <DiscordButton url={discordUrl} />
           <div className="user-info">
             <div className="user-avatar">{user.username.charAt(0).toUpperCase()}</div>
             <span className="user-email">{user.email}</span>
